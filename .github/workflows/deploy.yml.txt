@@ -1,0 +1,38 @@
+name: Sincronizar a AWS S3
+
+# 1. EL DISPARADOR (Trigger)
+# Le decimos a GitHub: "Ejecuta esto SOLO cuando alguien haga un push a la rama main"
+on:
+  push:
+    branches:
+      - main
+
+# 2. LOS PERMISOS (Vital para OIDC)
+# Esto es lo que permite que GitHub le pida a AWS las credenciales temporales.
+permissions:
+  id-token: write   # Permiso para generar el token de identidad para AWS
+  contents: read    # Permiso para leer los archivos de tu repositorio
+
+# 3. EL TRABAJO (Job)
+jobs:
+  deploy:
+    runs-on: ubuntu-latest # Le pedimos a GitHub que nos preste una maquinita virtual con Linux
+    
+    steps:
+      # Paso A: Traer el código
+      - name: Descargar el código del repositorio
+        uses: actions/checkout@v4
+
+      # Paso B: El puente de confianza con AWS
+      # Usa los secretos que creamos en el Paso 6 en GitHub
+      - name: Autenticarse en AWS con OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      # Paso C: El comando final de sincronización
+      # Sube la carpeta "files" al bucket. El flag "--delete" borra en S3 lo que hayas borrado en local.
+      - name: Copiar archivos a S3
+        run: |
+          aws s3 sync ./files s3://${{ secrets.S3_BUCKET_NAME }} --delete
